@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="ms" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Semakan & Pinjaman Buku</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- HTML5 QR Code Scanner -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+
+    <style>
+        /* Custom Styles & Overrides */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* QR Scanner Overrides to make it look cleaner */
+        #qr-reader {
+            border: none !important;
+            border-radius: 0.5rem;
+            overflow: hidden;
+        }
+        #qr-reader__scan_region {
+            background-color: transparent !important;
+        }
+        #qr-reader__dashboard {
+            padding: 1rem !important;
+        }
+        #qr-reader button {
+            background-color: #4f46e5;
+            color: white;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 0.375rem;
+            cursor: pointer;
+            font-weight: 500;
+            margin: 0.25rem;
+            transition: background-color 0.2s;
+        }
+        #qr-reader button:hover {
+            background-color: #4338ca;
+        }
+        .dark #qr-reader button {
+            background-color: #6366f1;
+        }
+        .dark #qr-reader button:hover {
+            background-color: #4f46e5;
+        }
+        
+        /* Smooth theme transition */
+        * {
+            transition-property: background-color, border-color, color, fill, stroke;
+            transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+            transition-duration: 300ms;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 min-h-screen flex flex-col transition-colors duration-300">
+
+    <!-- Header -->
+    <header class="bg-indigo-700 dark:bg-gray-800 shadow-md sticky top-0 z-10 transition-colors duration-300">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center">
+                    <i data-lucide="library" class="h-8 w-8 text-white mr-3"></i>
+                    <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                        Sistem Perpustakaan
+                    </h1>
+                </div>
+                <!-- Theme Toggle Button -->
+                <button id="theme-toggle" class="p-2 rounded-full hover:bg-indigo-600 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-indigo-700 focus:ring-white transition-colors">
+                    <i data-lucide="moon" id="theme-icon-dark" class="h-6 w-6 text-indigo-100 hidden"></i>
+                    <i data-lucide="sun" id="theme-icon-light" class="h-6 w-6 text-yellow-300 hidden"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+        
+        <!-- Loading State -->
+        <div id="loading-state" class="flex flex-col justify-center items-center py-20">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-700 dark:border-indigo-400"></div>
+            <span class="mt-4 text-indigo-700 dark:text-indigo-400 font-medium text-lg">Memuat turun pangkalan data...</span>
+        </div>
+
+        <!-- Error State -->
+        <div id="error-state" class="hidden bg-red-50 dark:bg-red-900/30 border-l-4 border-red-500 p-4 rounded-md mb-6 shadow-sm">
+            <div class="flex items-start">
+                <i data-lucide="alert-circle" class="h-6 w-6 text-red-500 dark:text-red-400 flex-shrink-0 mt-0.5"></i>
+                <div class="ml-3">
+                    <p id="error-message" class="text-sm text-red-700 dark:text-red-300 font-medium"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Application Content (Hidden until loaded) -->
+        <div id="app-content" class="hidden space-y-6">
+            
+            <!-- Search Card -->
+            <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5 sm:p-8 transition-colors">
+                <h2 class="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-4 flex items-center">
+                    <i data-lucide="search" class="w-5 h-5 mr-2 text-indigo-600 dark:text-indigo-400"></i>
+                    Semakan & Carian Buku
+                </h2>
+                
+                <div class="flex flex-col sm:flex-row gap-4">
+                    <div class="relative flex-grow">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i data-lucide="book-open" class="h-5 w-5 text-gray-400 dark:text-gray-500"></i>
+                        </div>
+                        <input
+                            type="text"
+                            id="search-input"
+                            class="block w-full pl-10 pr-3 py-3 border border-gray-300 dark:border-gray-600 rounded-lg leading-5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm transition-colors shadow-sm"
+                            placeholder="Masukkan ID Buku (Cth: B001)..."
+                        />
+                    </div>
+                    
+                    <div class="flex gap-2">
+                        <button
+                            id="btn-search"
+                            class="flex-1 sm:flex-none inline-flex justify-center items-center px-6 py-3 border border-transparent text-sm font-medium rounded-lg shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 dark:focus:ring-offset-gray-800 transition-colors"
+                        >
+                            Cari
+                        </button>
+                        <button
+                            id="btn-scan"
+                            class="flex-1 sm:flex-none inline-flex justify-center items-center px-6 py-3 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-lg shadow-sm text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 dark:focus:ring-offset-gray-800 transition-colors"
+                        >
+                            <span id="scan-icon-container" class="mr-2 flex items-center">
+                                <i data-lucide="qr-code" class="h-5 w-5"></i>
+                            </span>
+                            <span id="scan-text">Imbas QR</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- QR Scanner Area -->
+            <div id="qr-scanner-container" class="hidden bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5 sm:p-8 flex flex-col items-center transition-colors">
+                <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">Sila imbas kod QR buku</h3>
+                <div id="qr-reader" class="w-full max-w-sm border-2 border-dashed border-gray-300 dark:border-gray-600"></div>
+                <button 
+                    id="btn-cancel-scan"
+                    class="mt-6 text-sm text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 font-medium flex items-center"
+                >
+                    <i data-lucide="x" class="w-4 h-4 mr-1"></i> Batal Imbasan
+                </button>
+            </div>
+
+            <!-- Not Found State -->
+            <div id="not-found-state" class="hidden bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-700/50 rounded-xl p-6 sm:p-10 text-center shadow-sm">
+                <i data-lucide="alert-circle" class="h-12 w-12 text-yellow-500 dark:text-yellow-400 mx-auto mb-4"></i>
+                <h3 class="text-xl font-medium text-yellow-800 dark:text-yellow-300">Buku tidak dijumpai</h3>
+                <p class="mt-2 text-sm text-yellow-700 dark:text-yellow-400 max-w-md mx-auto">
+                    Tiada rekod ditemui untuk ID: <strong id="not-found-id" class="text-yellow-900 dark:text-yellow-200"></strong>. Sila semak semula ID yang dimasukkan atau cuba imbas sekali lagi.
+                </p>
+            </div>
+
+            <!-- Result Card -->
+            <div id="result-card" class="hidden bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700 overflow-hidden transition-colors">
+                <!-- Book Header -->
+                <div class="bg-gradient-to-r from-indigo-50 to-white dark:from-gray-800 dark:to-gray-750 px-6 py-5 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div>
+                        <h2 id="res-title" class="text-2xl font-bold text-gray-900 dark:text-white">Nama Buku</h2>
+                        <p class="text-sm font-medium text-indigo-600 dark:text-indigo-400 mt-1 flex items-center">
+                            <i data-lucide="hash" class="w-4 h-4 mr-1"></i> ID: <span id="res-id"></span>
+                        </p>
+                    </div>
+                    <div id="res-status-badge">
+                        <!-- Status Badge dynamically inserted here -->
+                    </div>
+                </div>
+
+                <div class="px-6 py-6">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-8">
+                        
+                        <!-- Column 1: Book Info -->
+                        <div>
+                            <h3 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700 pb-2 mb-4 flex items-center">
+                                <i data-lucide="info" class="w-4 h-4 mr-2"></i> Maklumat Buku
+                            </h3>
+                            <div class="space-y-5">
+                                <div class="flex items-start">
+                                    <div class="flex-shrink-0 mt-1"><i data-lucide="user" class="w-5 h-5 text-gray-400 dark:text-gray-500"></i></div>
+                                    <div class="ml-3">
+                                        <p class="text-sm font-medium text-gray-500 dark:text-gray-400">Nama Pengarang</p>
+                                        <p id="res-author" class="text-base text-gray-900 dark:text-gray-100 font-semibold"></p>
+                                    </div>
+                                </div>
+                                <div class="flex items-start">
+                                    <div class="flex-shrink-0 mt-1"><i data-lucide="tag" class="w-5 h-5 text-gray-400 dark:text-gray-500"></i></div>
+                                    <div class="ml-3">
+                                        <p class="text-sm font-medium text-gray-500 dark:text-gray-400">Kategori</p>
+                                        <p id="res-category" class="text-base text-gray-900 dark:text-gray-100 font-semibold"></p>
+                                    </div>
+                                </div>
+                                <div class="flex items-start">
+                                    <div class="flex-shrink-0 mt-1"><i data-lucide="credit-card" class="w-5 h-5 text-gray-400 dark:text-gray-500"></i></div>
+                                    <div class="ml-3">
+                                        <p class="text-sm font-medium text-gray-500 dark:text-gray-400">Harga Beli</p>
+                                        <p id="res-price" class="text-base text-gray-900 dark:text-gray-100 font-semibold"></p>
+                                    </div>
+                                </div>
+                                <div class="flex items-start">
+                                    <div class="flex-shrink-0 mt-1"><i data-lucide="calendar" class="w-5 h-5 text-gray-400 dark:text-gray-500"></i></div>
+                                    <div class="ml-3">
+                                        <p class="text-sm font-medium text-gray-500 dark:text-gray-400">Tarikh Beli</p>
+                                        <p id="res-date-buy" class="text-base text-gray-900 dark:text-gray-100 font-semibold"></p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Column 2: Location & Borrow Info -->
+                        <div>
+                            <h3 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700 pb-2 mb-4 flex items-center">
+                                <i data-lucide="map-pin" class="w-4 h-4 mr-2"></i> Lokasi & Rekod Pinjaman
+                            </h3>
+                            <div class="space-y-5">
+                                <div class="flex items-start">
+                                    <div class="flex-shrink-0 mt-1"><i data-lucide="library" class="w-5 h-5 text-gray-400 dark:text-gray-500"></i></div>
+                                    <div class="ml-3">
+                                        <p class="text-sm font-medium text-gray-500 dark:text-gray-400">Rak</p>
+                                        <p id="res-shelf" class="text-base text-gray-900 dark:text-gray-100 font-semibold"></p>
+                                    </div>
+                                </div>
+                                <div class="flex items-start">
+                                    <div class="flex-shrink-0 mt-1"><i data-lucide="map" class="w-5 h-5 text-gray-400 dark:text-gray-500"></i></div>
+                                    <div class="ml-3">
+                                        <p class="text-sm font-medium text-gray-500 dark:text-gray-400">Lokasi Terperinci</p>
+                                        <p id="res-location" class="text-base text-gray-900 dark:text-gray-100 font-semibold"></p>
+                                    </div>
+                                </div>
+                                
+                                <!-- Borrower Info Container -->
+                                <div id="borrower-container" class="hidden bg-gray-50 dark:bg-gray-700/50 rounded-lg p-5 mt-6 border border-gray-200 dark:border-gray-600">
+                                    <h4 class="text-sm font-semibold text-gray-900 dark:text-white mb-4 flex items-center">
+                                        <i data-lucide="users" class="w-4 h-4 mr-2 text-indigo-500 dark:text-indigo-400"></i> Maklumat Peminjam Terkini
+                                    </h4>
+                                    <div class="space-y-4">
+                                        <div class="flex items-start">
+                                            <div class="flex-shrink-0 mt-1"><i data-lucide="user" class="w-4 h-4 text-gray-400"></i></div>
+                                            <div class="ml-3">
+                                                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">Nama Peminjam</p>
+                                                <p id="res-borrower" class="text-sm text-gray-900 dark:text-gray-100 font-semibold"></p>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-start">
+                                            <div class="flex-shrink-0 mt-1"><i data-lucide="calendar" class="w-4 h-4 text-gray-400"></i></div>
+                                            <div class="ml-3">
+                                                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">Tarikh Pinjam</p>
+                                                <p id="res-date-borrow" class="text-sm text-gray-900 dark:text-gray-100 font-semibold"></p>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-start">
+                                            <div class="flex-shrink-0 mt-1"><i data-lucide="calendar-check" class="w-4 h-4 text-gray-400"></i></div>
+                                            <div class="ml-3">
+                                                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">Tarikh Pulang</p>
+                                                <p id="res-date-return" class="text-sm text-gray-900 dark:text-gray-100 font-semibold"></p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                            </div>
+                        </div>
+                        
+                    </div>
+                </div>
+                
+                <!-- QR Link Footer -->
+                <div id="qr-link-container" class="hidden bg-gray-50 dark:bg-gray-800/80 px-6 py-4 border-t border-gray-200 dark:border-gray-700">
+                    <div class="flex items-center text-sm text-gray-600 dark:text-gray-400">
+                        <i data-lucide="link" class="h-4 w-4 mr-2 text-gray-400 dark:text-gray-500 flex-shrink-0"></i>
+                        <span class="mr-2">Pautan Rujukan QR:</span>
+                        <a id="res-qr-link" href="#" target="_blank" rel="noopener noreferrer" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 font-medium truncate">
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="mt-auto py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+        <p>&copy; <span id="current-year"></span> Sistem Pengurusan Perpustakaan.</p>
+    </footer>
+
+    <!-- Logic Script -->
+    <script>
+        // --- 1. KONFIGURASI TEMA (DARK/LIGHT MODE) ---
+        const themeToggleBtn = document.getElementById('theme-toggle');
+        const iconDark = document.getElementById('theme-icon-dark');
+        const iconLight = document.getElementById('theme-icon-light');
+
+        // Semak tema sedia ada dalam LocalStorage atau Sistem Operasi
+        if (localStorage.getItem('color-theme') === 'dark' || (!('color-theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+            iconLight.classList.remove('hidden');
+        } else {
+            document.documentElement.classList.remove('dark');
+            iconDark.classList.remove('hidden');
+        }
+
+        themeToggleBtn.addEventListener('click', function() {
+            iconDark.classList.toggle('hidden');
+            iconLight.classList.toggle('hidden');
+
+            if (document.documentElement.classList.contains('dark')) {
+                document.documentElement.classList.remove('dark');
+                localStorage.setItem('color-theme', 'light');
+            } else {
+                document.documentElement.classList.add('dark');
+                localStorage.setItem('color-theme', 'dark');
+            }
+        });
+
+        // Set tahun semasa untuk footer
+        document.getElementById('current-year').textContent = new Date().getFullYear();
+
+
+        // --- 2. LOGIK SISTEM PERPUSTAKAAN ---
+        const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQembTaKg0eu6kPlzr41b4-BAeL8ZCrXXkcxTTNm6RRAZQbxbSNtxNu0NXpNXRMrVt_3CB_WbZbDY8A/pub?output=csv";
+        
+        let booksDatabase = [];
+        let html5QrcodeScanner = null;
+        let isScanning = false;
+
+        // Elemen DOM
+        const loadingState = document.getElementById('loading-state');
+        const errorState = document.getElementById('error-state');
+        const errorMessage = document.getElementById('error-message');
+        const appContent = document.getElementById('app-content');
+        
+        const searchInput = document.getElementById('search-input');
+        const btnSearch = document.getElementById('btn-search');
+        const btnScan = document.getElementById('btn-scan');
+        const btnCancelScan = document.getElementById('btn-cancel-scan');
+        const scanIconContainer = document.getElementById('scan-icon-container');
+        const scanText = document.getElementById('scan-text');
+        
+        const qrScannerContainer = document.getElementById('qr-scanner-container');
+        const notFoundState = document.getElementById('not-found-state');
+        const notFoundId = document.getElementById('not-found-id');
+        const resultCard = document.getElementById('result-card');
+
+        // Fungsi parsing CSV ke JSON/Array Objects
+        function parseCSV(str) {
+            let arr = [];
+            let quote = false;
+            let col = 0, row = 0;
+            for (let c = 0; c < str.length; c++) {
+                let cc = str[c], nc = str[c+1];
+                arr[row] = arr[row] || [];
+                arr[row][col] = arr[row][col] || '';
+
+                if (cc === '"' && quote && nc === '"') { arr[row][col] += cc; ++c; continue; }
+                if (cc === '"') { quote = !quote; continue; }
+                if (cc === ',' && !quote) { ++col; continue; }
+                if (cc === '\r' && nc === '\n' && !quote) { ++row; col = 0; ++c; continue; }
+                if (cc === '\n' && !quote) { ++row; col = 0; continue; }
+                if (cc === '\r' && !quote) { ++row; col = 0; continue; }
+
+                arr[row][col] += cc;
+            }
+            return arr;
+        }
+
+        // Memuat turun data dari Google Sheet
+        async function fetchBooks() {
+            try {
+                const response = await fetch(CSV_URL);
+                if (!response.ok) throw new Error("Gagal menyambung ke pangkalan data.");
+                
+                const text = await response.text();
+                const rows = parseCSV(text);
+                
+                if (rows.length < 2) throw new Error("Format data tidak sah atau kosong.");
+
+                const headers = rows[0].map(h => h.trim());
+                booksDatabase = rows.slice(1).filter(r => r.length > 1).map(row => {
+                    let obj = {};
+                    row.forEach((val, i) => {
+                        if (headers[i]) obj[headers[i]] = val ? val.trim() : '';
+                    });
+                    return obj;
+                });
+
+                // Tunjuk aplikasi
+                loadingState.classList.add('hidden');
+                appContent.classList.remove('hidden');
+                
+                // Initialize Lucide Icons for loaded layout
+                lucide.createIcons();
+
+            } catch (err) {
+                console.error(err);
+                loadingState.classList.add('hidden');
+                errorState.classList.remove('hidden');
+                errorMessage.textContent = err.message || "Ralat menyambung ke pangkalan data Google Sheets.";
+            }
+        }
+
+        // Carian Buku
+        function handleSearch() {
+            const query = searchInput.value.trim();
+            if (!query) return;
+
+            // Tutup scanner jika sedang buka
+            if (isScanning) toggleScanner();
+
+            const foundBook = booksDatabase.find(b => b['ID'] === query);
+            
+            if (foundBook) {
+                displayBookDetails(foundBook);
+                notFoundState.classList.add('hidden');
+                resultCard.classList.remove('hidden');
+            } else {
+                notFoundId.textContent = query;
+                resultCard.classList.add('hidden');
+                notFoundState.classList.remove('hidden');
+            }
+        }
+
+        // Memaparkan butiran buku
+        function displayBookDetails(book) {
+            document.getElementById('res-title').textContent = book['Nama Buku'] || 'Tiada Tajuk';
+            document.getElementById('res-id').textContent = book['ID'];
+            document.getElementById('res-author').textContent = book['Nama Pengarang'] || '-';
+            document.getElementById('res-category').textContent = book['Kategori'] || '-';
+            document.getElementById('res-price').textContent = book['Harga (RM)'] ? `RM ${book['Harga (RM)']}` : '-';
+            document.getElementById('res-date-buy').textContent = book['Tarikh Beli'] || '-';
+            
+            document.getElementById('res-shelf').textContent = book['Rak'] || '-';
+            document.getElementById('res-location').textContent = book['Lokasi'] || '-';
+
+            // Status Badge
+            const status = (book['Status'] || '').toLowerCase();
+            const isAvailable = status.includes('ada') || status === 'available' || status === 'tersedia';
+            const badgeContainer = document.getElementById('res-status-badge');
+            
+            if (isAvailable) {
+                badgeContainer.innerHTML = `
+                    <span class="inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400 border border-green-200 dark:border-green-800">
+                        <i data-lucide="check-circle-2" class="w-4 h-4 mr-1.5"></i> Tersedia
+                    </span>
+                `;
+            } else {
+                badgeContainer.innerHTML = `
+                    <span class="inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400 border border-red-200 dark:border-red-800">
+                        <i data-lucide="x-circle" class="w-4 h-4 mr-1.5"></i> ${book['Status'] || 'Dipinjam'}
+                    </span>
+                `;
+            }
+
+            // Peminjam
+            const borrowerContainer = document.getElementById('borrower-container');
+            if (book['Peminjam']) {
+                borrowerContainer.classList.remove('hidden');
+                document.getElementById('res-borrower').textContent = book['Peminjam'];
+                document.getElementById('res-date-borrow').textContent = book['Tarikh Pinjam'] || '-';
+                document.getElementById('res-date-return').textContent = book['Tarikh Pulang'] || '-';
+            } else {
+                borrowerContainer.classList.add('hidden');
+            }
+
+            // QR Link
+            const qrLinkContainer = document.getElementById('qr-link-container');
+            const qrLinkEl = document.getElementById('res-qr-link');
+            if (book['QR Link']) {
+                qrLinkContainer.classList.remove('hidden');
+                qrLinkEl.href = book['QR Link'];
+                qrLinkEl.textContent = book['QR Link'];
+            } else {
+                qrLinkContainer.classList.add('hidden');
+            }
+
+            // Re-render icons inside dynamically injected HTML
+            lucide.createIcons();
+        }
+
+        // Pengurusan Scanner QR
+        function toggleScanner() {
+            if (isScanning) {
+                // Berhenti scan
+                if (html5QrcodeScanner) {
+                    html5QrcodeScanner.clear().catch(err => console.error("Ralat tutup scanner", err));
+                }
+                qrScannerContainer.classList.add('hidden');
+                scanIconContainer.innerHTML = `<i data-lucide="qr-code" class="h-5 w-5"></i>`;
+                scanText.textContent = "Imbas QR";
+                btnScan.classList.remove('bg-gray-100', 'dark:bg-gray-600');
+                isScanning = false;
+                lucide.createIcons();
+            } else {
+                // Mula scan
+                resultCard.classList.add('hidden');
+                notFoundState.classList.add('hidden');
+                qrScannerContainer.classList.remove('hidden');
+                
+                scanIconContainer.innerHTML = `<i data-lucide="x" class="h-5 w-5"></i>`;
+                scanText.textContent = "Tutup";
+                btnScan.classList.add('bg-gray-100', 'dark:bg-gray-600');
+                isScanning = true;
+                lucide.createIcons();
+
+                html5QrcodeScanner = new Html5QrcodeScanner(
+                    "qr-reader", 
+                    { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 }, 
+                    false
+                );
+                
+                html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+            }
+        }
+
+        function onScanSuccess(decodedText, decodedResult) {
+            // Set input value
+            searchInput.value = decodedText;
+            
+            // Tutup scanner & buat carian
+            toggleScanner();
+            handleSearch();
+        }
+
+        function onScanFailure(error) {
+            // Ralat scan diabaikan supaya konsol tidak penuh
+        }
+
+        // --- Event Listeners ---
+        btnSearch.addEventListener('click', handleSearch);
+        
+        searchInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') handleSearch();
+        });
+
+        btnScan.addEventListener('click', toggleScanner);
+        btnCancelScan.addEventListener('click', toggleScanner);
+
+        // --- Init ---
+        // Panggil ikon lucide yang pertama kali
+        lucide.createIcons();
+        // Mula ambil data
+        fetchBooks();
+
+    </script>
+</body>
+</html>
